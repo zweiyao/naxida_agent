@@ -6,7 +6,7 @@ import argparse
 import os
 from pathlib import Path
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 from prompt_toolkit import PromptSession
 from prompt_toolkit.history import InMemoryHistory
@@ -40,8 +40,7 @@ def run(thread_id: str, db_path: str) -> None:
 
     with SqliteSaver.from_conn_string(db_path) as checkpointer:
         graph = build_graph(checkpointer)
-        first_turn = not _has_history(graph, run_config)
-        if not first_turn:
+        if _has_history(graph, run_config):
             print("[naxida] 已加载历史对话。\n")
 
         while True:
@@ -55,14 +54,16 @@ def run(thread_id: str, db_path: str) -> None:
             if user_input.lower() in EXIT_KEYWORDS:
                 break
 
-            new_messages = []
-            if first_turn:
-                new_messages.append(SystemMessage(content=config.SYSTEM_PROMPT))
-                first_turn = False
-            new_messages.append(HumanMessage(content=user_input))
-
-            result = graph.invoke({"messages": new_messages}, run_config)
-            ai_msg = result["messages"][-1]
+            result = graph.invoke(
+                {"messages": [HumanMessage(content=user_input)]},
+                run_config,
+            )
+            # 找到最后一条带文本内容的 AIMessage（中间可能有 tool_call/tool 节点）
+            ai_msg = next(
+                (m for m in reversed(result["messages"])
+                 if isinstance(m, AIMessage) and m.content),
+                result["messages"][-1],
+            )
             print(f"ai>  {ai_msg.content}\n")
 
 
