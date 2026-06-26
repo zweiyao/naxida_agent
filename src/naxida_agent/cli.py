@@ -8,6 +8,8 @@ from pathlib import Path
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
+from prompt_toolkit import PromptSession
+from prompt_toolkit.history import InMemoryHistory
 
 from . import config
 from .graph import build_graph
@@ -27,11 +29,14 @@ def _has_history(graph, run_config) -> bool:
 
 
 def run(thread_id: str, db_path: str) -> None:
+##确保目录存在   
     _ensure_db_dir(db_path)
     run_config = {"configurable": {"thread_id": thread_id}}
-
+##提示用户
     print(f"[naxida] thread={thread_id} model={config.MODEL_NAME} db={db_path}")
     print("[naxida] 输入 exit / quit / :q 退出。\n")
+
+    session = PromptSession(history=InMemoryHistory())
 
     with SqliteSaver.from_conn_string(db_path) as checkpointer:
         graph = build_graph(checkpointer)
@@ -41,7 +46,7 @@ def run(thread_id: str, db_path: str) -> None:
 
         while True:
             try:
-                user_input = input("you> ").strip()
+                user_input = session.prompt("you> ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 break

@@ -6,7 +6,7 @@ load_dotenv()
 
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-MODEL_NAME = os.getenv("NAXIDA_MODEL", "deepseek-chat")
+MODEL_NAME = os.getenv("NAXIDA_MODEL", "deepseek-v4-pro")
 TEMPERATURE = float(os.getenv("NAXIDA_TEMPERATURE", "0.7"))
 SYSTEM_PROMPT = os.getenv(
     "NAXIDA_SYSTEM_PROMPT",

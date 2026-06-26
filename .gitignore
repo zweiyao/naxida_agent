@@ -1,4 +1,5 @@
 .env
+.env.example
 sk-key
 __pycache__/
 *.pyc
