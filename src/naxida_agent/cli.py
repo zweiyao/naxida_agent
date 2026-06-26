@@ -1,0 +1,81 @@
+"""终端 REPL：与 naxida agent 多轮对话。"""
+
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+
+from langchain_core.messages import HumanMessage, SystemMessage
+from langgraph.checkpoint.sqlite import SqliteSaver
+
+from . import config
+from .graph import build_graph
+
+EXIT_KEYWORDS = {"exit", "quit", ":q"}
+
+
+def _ensure_db_dir(db_path: str) -> None:
+    parent = Path(db_path).resolve().parent
+    parent.mkdir(parents=True, exist_ok=True)
+
+
+def _has_history(graph, run_config) -> bool:
+    snapshot = graph.get_state(run_config)
+    msgs = (snapshot.values or {}).get("messages") if snapshot else None
+    return bool(msgs)
+
+
+def run(thread_id: str, db_path: str) -> None:
+    _ensure_db_dir(db_path)
+    run_config = {"configurable": {"thread_id": thread_id}}
+
+    print(f"[naxida] thread={thread_id} model={config.MODEL_NAME} db={db_path}")
+    print("[naxida] 输入 exit / quit / :q 退出。\n")
+
+    with SqliteSaver.from_conn_string(db_path) as checkpointer:
+        graph = build_graph(checkpointer)
+        first_turn = not _has_history(graph, run_config)
+        if not first_turn:
+            print("[naxida] 已加载历史对话。\n")
+
+        while True:
+            try:
+                user_input = input("you> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            if not user_input:
+                continue
+            if user_input.lower() in EXIT_KEYWORDS:
+                break
+
+            new_messages = []
+            if first_turn:
+                new_messages.append(SystemMessage(content=config.SYSTEM_PROMPT))
+                first_turn = False
+            new_messages.append(HumanMessage(content=user_input))
+
+            result = graph.invoke({"messages": new_messages}, run_config)
+            ai_msg = result["messages"][-1]
+            print(f"ai>  {ai_msg.content}\n")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Naxida agent REPL")
+    parser.add_argument(
+        "--thread",
+        default=os.getenv("NAXIDA_THREAD", "default"),
+        help="对话 thread_id（同一个 id 会复用持久化历史）",
+    )
+    parser.add_argument(
+        "--db",
+        default=config.DB_PATH,
+        help="SQLite checkpointer 文件路径",
+    )
+    args = parser.parse_args()
+    run(args.thread, args.db)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,8 @@
+.env
+sk-key
+__pycache__/
+*.pyc
+.venv/
+data/*.sqlite
+data/*.sqlite-*
+.pytest_cache/
