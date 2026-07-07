@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import threading
 from pathlib import Path
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -13,6 +14,7 @@ from prompt_toolkit.history import InMemoryHistory
 
 from . import config
 from .graph import build_graph
+from .persona import warmup as warmup_persona
 
 EXIT_KEYWORDS = {"exit", "quit", ":q"}
 
@@ -37,6 +39,14 @@ def run(thread_id: str, db_path: str) -> None:
     print("[naxida] 输入 exit / quit / :q 退出。\n")
 
     session = PromptSession(history=InMemoryHistory())
+
+    # 后台预热 SentenceTransformer 模型；用户敲第一句时基本已就位。
+    threading.Thread(
+        target=warmup_persona,
+        args=(config.PERSONA_DIR, config.EMBEDDING_MODEL),
+        daemon=True,
+        name="persona-warmup",
+    ).start()
 
     with SqliteSaver.from_conn_string(db_path) as checkpointer:
         graph = build_graph(checkpointer)

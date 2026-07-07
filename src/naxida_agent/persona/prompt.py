@@ -33,6 +33,39 @@ _PROMPT_TEMPLATE = """你现在是纳西妲——原神须弥的草之神，人�
 """
 
 
+# 模块级 retriever 缓存：让 make_prompt_fn 和 warmup 共享同一个实例，
+# 避免各自 load 一份 SentenceTransformer 到内存。
+_retriever_cache: dict[tuple[str, str], SentenceTransformerRetriever] = {}
+_persona_cache: dict[str, dict] = {}
+
+
+def _get_or_create_retriever(
+    persona_dir: str | Path, model_name: str
+) -> SentenceTransformerRetriever:
+    key = (str(Path(persona_dir).resolve()), model_name)
+    if key not in _retriever_cache:
+        docs = load_voice_lines(persona_dir)
+        _retriever_cache[key] = SentenceTransformerRetriever(
+            docs=docs,
+            model_name=model_name,
+            cache_path=Path(persona_dir) / "embeddings.npz",
+        )
+    return _retriever_cache[key]
+
+
+def _get_persona(persona_dir: str | Path) -> dict:
+    key = str(Path(persona_dir).resolve())
+    if key not in _persona_cache:
+        _persona_cache[key] = load_persona(persona_dir)
+    return _persona_cache[key]
+
+
+def warmup(persona_dir: str | Path, model_name: str) -> None:
+    """触发 SentenceTransformer 模型加载 —— CLI 可在后台线程调用它，
+    让用户敲第一句时模型已就位。幂等，重复调用无副作用。"""
+    _get_or_create_retriever(persona_dir, model_name).ensure_ready()
+
+
 def build_nahida_system_prompt(persona: dict, retrieved: list[dict]) -> str:
     """把人设 + 检索出的 top-K 台词拼成一段 system prompt 文本。"""
     if retrieved:
@@ -73,25 +106,24 @@ def make_prompt_fn(
     persona_dir: str | Path,
     model_name: str,
     top_k: int,
+    min_score: float = 0.0,
 ):
     """构造 create_react_agent 用的 prompt callable。
 
-    闭包内持有 retriever（模型只加载一次）。
-    每轮：抽最后一条 HumanMessage → top-K 检索 → 拼 system prompt → 前置。
+    retriever 走模块级单例，warmup() 和 build_graph() 共享同一实例、只加载一次模型。
+    每轮：抽最后一条 HumanMessage → top-K 检索（低于 min_score 过滤）→ 拼 system prompt。
     """
-    persona_dir = Path(persona_dir)
-    persona = load_persona(persona_dir)
-    docs = load_voice_lines(persona_dir)
-    retriever = SentenceTransformerRetriever(
-        docs=docs,
-        model_name=model_name,
-        cache_path=persona_dir / "embeddings.npz",
-    )
+    persona = _get_persona(persona_dir)
+    retriever = _get_or_create_retriever(persona_dir, model_name)
 
     def prompt_fn(state: dict) -> list[BaseMessage]:
         messages: list[BaseMessage] = state.get("messages", []) or []
         query = _last_human_query(messages)
-        retrieved = retriever.top_k(query, k=top_k) if query else []
+        retrieved = (
+            retriever.top_k(query, k=top_k, min_score=min_score)
+            if query
+            else []
+        )
         sys_msg = SystemMessage(
             content=build_nahida_system_prompt(persona, retrieved)
         )

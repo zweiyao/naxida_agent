@@ -18,6 +18,7 @@ def build_graph(checkpointer):
         persona_dir=config.PERSONA_DIR,
         model_name=config.EMBEDDING_MODEL,
         top_k=config.RETRIEVAL_TOP_K,
+        min_score=config.RETRIEVAL_MIN_SCORE,
     )
     return create_react_agent(
         get_llm(),
