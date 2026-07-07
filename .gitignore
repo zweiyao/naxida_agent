@@ -6,4 +6,5 @@ __pycache__/
 .venv/
 data/*.sqlite
 data/*.sqlite-*
+data/persona/nahida/embeddings.npz
 .pytest_cache/

@@ -13,3 +13,8 @@ SYSTEM_PROMPT = os.getenv(
     "你是 Naxida，一个友好、简洁、用中文回答的助手。",
 )
 DB_PATH = os.getenv("NAXIDA_DB", "data/naxida_agent.sqlite")
+
+# 纳西妲人设 / RAG 相关
+PERSONA_DIR = os.getenv("NAXIDA_PERSONA_DIR", "data/persona/nahida")
+EMBEDDING_MODEL = os.getenv("NAXIDA_EMBED_MODEL", "BAAI/bge-small-zh-v1.5")
+RETRIEVAL_TOP_K = int(os.getenv("NAXIDA_TOP_K", "5"))

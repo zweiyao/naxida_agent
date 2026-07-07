@@ -26,15 +26,18 @@ def get_china_weather(city: str) -> str:
 
     try:
         cur = data["current_condition"][0]
-        area_entry = (data.get("nearest_area") or [{}])[0]
-        area_name = (area_entry.get("areaName") or [{}])[0].get("value", city)
-        desc_zh = (cur.get("lang_zh") or [{}])[0].get("value") or (
-            (cur.get("weatherDesc") or [{}])[0].get("value", "")
-        )
+        # wttr.in 不真正返回中文（lang_zh 也是英文），地名直接用调用方传入的 city
+        desc = (cur.get("weatherDesc") or [{}])[0].get("value", "")
         return (
-            f"{area_name} 当前天气：{desc_zh}，"
+            f"{city} 当前天气：{desc}，"
             f"气温 {cur['temp_C']}°C（体感 {cur['FeelsLikeC']}°C），"
             f"湿度 {cur['humidity']}%，风速 {cur['windspeedKmph']} km/h。"
         )
     except (KeyError, IndexError, TypeError) as exc:
         return f"解析天气数据失败：{exc}"
+
+if __name__ == "__main__":
+    import sys
+
+    city = sys.argv[1] if len(sys.argv) > 1 else "北京"
+    print(get_china_weather.invoke({"city": city}))
